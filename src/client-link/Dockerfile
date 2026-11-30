@@ -2,7 +2,7 @@ FROM caddy:2.8
 
 ARG RELEASE_TAG
 
-RUN apk add gettext wireguard-tools socat
+RUN apk add gettext wireguard-tools socat nginx nginx-mod-stream
 
 COPY entrypoint.sh /usr/bin/entrypoint.sh
 

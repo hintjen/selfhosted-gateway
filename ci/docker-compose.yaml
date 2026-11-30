@@ -2,20 +2,24 @@ version: '3.9'
 services:
     gateway-sshd:
         build: .
+        container_name: ${CI_SSHD_CONTAINER:-shg-ci-gateway-sshd}
         volumes:
             - /var/run/docker.sock:/var/run/docker.sock
         networks:
-            - gateway
+            gateway:
+                aliases:
+                    - gateway-sshd
     gateway:
         image: fractalnetworks/selfhosted-gateway:latest
+        container_name: ${CI_GATEWAY_CONTAINER:-shg-ci-gateway}
         environment:
             NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
         networks:
-            - gateway
-
+            gateway:
+                aliases:
+                    - gateway
 
 networks:
     gateway:
+        name: ${GATEWAY_NETWORK:-gateway}
         external: true
-
-
