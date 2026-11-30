@@ -21,6 +21,7 @@ function fqdn_to_container_name() {
 SSH_HOST=$1
 SSH_PORT=22
 GATEWAY_NETWORK=${GATEWAY_NETWORK:-gateway}
+GATEWAY_BIND_IP=${GATEWAY_BIND_IP:-}
 
 # split port from SSH_HOST if SSH_HOST contains :
 if [[ $SSH_HOST == *":"* ]]; then
@@ -42,11 +43,31 @@ CONTAINER_NAME=$(fqdn_to_container_name "$LINK_DOMAIN")
 export CONTAINER_NAME
 
 # get gateway access ipv4 address
-GATEWAY_IP=$(getent ahostsv4 "$LINK_DOMAIN" | awk '{print $1; exit}')
+# Prefer explicit GATEWAY_IP override, else the SSH gateway host IP (avoids Split DNS / wildcard DNS / CDN mismatches), falling back to LINK_DOMAIN DNS.
+SSH_TARGET_HOST=$(ssh -G -p "$SSH_PORT" "$SSH_HOST" 2>/dev/null | awk '$1 == "hostname" { print $2; exit }')
+SSH_TARGET_HOST=${SSH_TARGET_HOST:-${SSH_HOST#*@}}
+SSH_GATEWAY_IP=$(getent ahostsv4 "$SSH_TARGET_HOST" | awk '{print $1; exit}')
+FQDN_IP=$(getent ahostsv4 "$LINK_DOMAIN" | awk '{print $1; exit}')
+
+if [[ -z "${GATEWAY_IP:-}" ]]; then
+    if [[ -n "$SSH_GATEWAY_IP" ]]; then
+        GATEWAY_IP="$SSH_GATEWAY_IP"
+        if [[ -n "$FQDN_IP" && "$FQDN_IP" != "$SSH_GATEWAY_IP" ]]; then
+            echo "Warning: $LINK_DOMAIN resolves locally to $FQDN_IP, which differs from gateway $SSH_TARGET_HOST ($SSH_GATEWAY_IP). Using $SSH_GATEWAY_IP for GATEWAY_ENDPOINT." >&2
+        fi
+    else
+        GATEWAY_IP="$FQDN_IP"
+    fi
+fi
+
+if [[ -z "$GATEWAY_IP" ]]; then
+    echo "Error: Could not resolve an IPv4 address for gateway '$SSH_TARGET_HOST' or FQDN '$LINK_DOMAIN'." >&2
+    exit 1
+fi
 
 LINK_CLIENT_WG_PUBKEY=$(echo $WG_PRIVKEY|wg pubkey)
 # LINK_ENV=$(ssh -o StrictHostKeyChecking=accept-new $SSH_HOST -p $SSH_PORT "bash -s" -- < ./remote.sh $CONTAINER_NAME $LINK_CLIENT_WG_PUBKEY > /dev/null 2>&1)
-LINK_ENV=$(ssh -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR $SSH_HOST -p $SSH_PORT "bash -s" -- < ./remote.sh $CONTAINER_NAME $LINK_CLIENT_WG_PUBKEY $GATEWAY_NETWORK)
+LINK_ENV=$(ssh -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR $SSH_HOST -p $SSH_PORT "bash -s" -- < ./remote.sh "$CONTAINER_NAME" "$LINK_CLIENT_WG_PUBKEY" "$GATEWAY_NETWORK" "$GATEWAY_BIND_IP")
 
 # convert to array
 RESULT=($LINK_ENV)
