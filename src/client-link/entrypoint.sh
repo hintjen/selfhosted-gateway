@@ -75,7 +75,8 @@ END
         HASHED_PASSWORD=$(caddy hash-password --plaintext $PASSWORD)
         # Construct the basic auth configuration
         BASIC_AUTH_CONFIG=$(cat <<-END
-            basicauth /* {
+            @protected not path /.well-known/fractalnetworks/health
+            basic_auth @protected {
                 ${USERNAME} ${HASHED_PASSWORD}
             }
 END
@@ -92,7 +93,10 @@ END
     export EXPOSE
     export TLS_INTERNAL_CONFIG
     envsubst < /etc/Caddyfile.template > $CADDYFILE
-    caddy run --config $CADDYFILE
+    caddy run --config $CADDYFILE &
+    CHILD_PID=$!
+    trap 'kill -TERM "$CHILD_PID" 2>/dev/null || true; wait "$CHILD_PID" 2>/dev/null || true; cleanupLink; exit 0' INT TERM
+    wait "$CHILD_PID"
 else
     echo "Caddy is disabled. Using nginx stream to forward traffic to app."
     if [ -n "${FORWARD_PROXY_PROTOCOL:-}" ]; then
@@ -138,5 +142,8 @@ stream {
     ${HTTPS_SERVER_BLOCK}
 }
 EOF
-    nginx -c /etc/nginx/nginx.conf
+    nginx -c /etc/nginx/nginx.conf &
+    CHILD_PID=$!
+    trap 'kill -QUIT "$CHILD_PID" 2>/dev/null || true; wait "$CHILD_PID" 2>/dev/null || true; cleanupLink; exit 0' INT TERM
+    wait "$CHILD_PID"
 fi

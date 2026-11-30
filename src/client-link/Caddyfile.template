@@ -1,11 +1,17 @@
 {
     http_port 8080
     https_port 8443
-    servers {
+    servers :8443 {
         listener_wrappers {
-            proxy_protocol
+            proxy_protocol {
+                allow 10.0.0.1/32
+            }
             tls
         }
+    }
+    servers :8080 {
+        protocols h1
+        trusted_proxies static 10.0.0.1/32
     }
 }
 

@@ -1,5 +1,3 @@
-version: '3.9'
-
 networks:
   gateway:
     name: ${GATEWAY_NETWORK:-gateway}
@@ -8,7 +6,7 @@ networks:
 
 services:
   nginx:
-    image: nginx:latest
+    image: nginx:1.30
     networks:
       - client_app
     volumes:
