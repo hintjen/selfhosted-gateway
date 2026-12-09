@@ -1,17 +1,18 @@
-version: '3.9'
-
 networks:
   gateway:
-      external: true
+    name: ${GATEWAY_NETWORK:-gateway}
+    external: true
+  client_app:
 
 services:
   nginx:
-    image: nginx:latest
+    image: nginx:1.30
+    volumes:
+      - ./nginx/conf/http-echo.conf:/etc/nginx/conf.d/default.conf:ro
     networks:
-      - gateway
+      - client_app
     depends_on:
       - link
-    # health check nginx
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost"]
       timeout: 1s

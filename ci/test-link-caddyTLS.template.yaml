@@ -1,16 +1,16 @@
-version: '3.9'
-
 networks:
   gateway:
-      external: true
+    name: ${GATEWAY_NETWORK:-gateway}
+    external: true
+  client_app:
 
 services:
   nginx:
-    image: nginx:latest
+    image: nginx:1.30
     networks:
-      - gateway
+      - client_app
     volumes:
-      - ./nginx/conf:/etc/nginx/conf.d
+      - ./nginx/conf/default-nginx-ssl.conf:/etc/nginx/conf.d/default-nginx-ssl.conf:ro
       - ./nginx:/root/nginx
     entrypoint: /root/nginx/entrypoint.sh
     depends_on:

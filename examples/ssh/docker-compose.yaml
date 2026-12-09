@@ -9,6 +9,7 @@ services:
       GATEWAY_LINK_WG_PUBKEY: H1AluWTxRGurIw/3RtUXXPCPAiQEZefvhgDY5OPoml4=
       GATEWAY_ENDPOINT: gateway.host:32768
       FORWARD_ONLY: true
+      FORWARD_PROXY_PROTOCOL: true
     restart: unless-stopped
     cap_add:
       - NET_ADMIN

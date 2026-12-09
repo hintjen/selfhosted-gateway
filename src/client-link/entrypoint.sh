@@ -75,7 +75,8 @@ END
         HASHED_PASSWORD=$(caddy hash-password --plaintext $PASSWORD)
         # Construct the basic auth configuration
         BASIC_AUTH_CONFIG=$(cat <<-END
-            basicauth /* {
+            @protected not path /.well-known/fractalnetworks/health
+            basic_auth @protected {
                 ${USERNAME} ${HASHED_PASSWORD}
             }
 END
@@ -92,9 +93,57 @@ END
     export EXPOSE
     export TLS_INTERNAL_CONFIG
     envsubst < /etc/Caddyfile.template > $CADDYFILE
-    caddy run --config $CADDYFILE
+    caddy run --config $CADDYFILE &
+    CHILD_PID=$!
+    trap 'kill -TERM "$CHILD_PID" 2>/dev/null || true; wait "$CHILD_PID" 2>/dev/null || true; cleanupLink; exit 0' INT TERM
+    wait "$CHILD_PID"
 else
-    echo "Caddy is disabled. Using socat to forward traffic to app."
-    socat TCP4-LISTEN:8080,fork,reuseaddr TCP4:$EXPOSE,reuseaddr &
-    socat TCP4-LISTEN:8443,fork,reuseaddr TCP4:$EXPOSE_HTTPS,reuseaddr
+    echo "Caddy is disabled. Using nginx stream to forward traffic to app."
+    if [ -n "${FORWARD_PROXY_PROTOCOL:-}" ]; then
+        HTTPS_LISTEN="8443"
+    else
+        HTTPS_LISTEN="8443 proxy_protocol"
+    fi
+
+    HTTP_SERVER_BLOCK=""
+    if [ -n "${EXPOSE:-}" ]; then
+        HTTP_SERVER_BLOCK="
+    server {
+        listen 8080;
+        set \$http_upstream ${EXPOSE};
+        proxy_pass \$http_upstream;
+    }"
+    fi
+
+    HTTPS_SERVER_BLOCK=""
+    if [ -n "${EXPOSE_HTTPS:-}" ]; then
+        HTTPS_SERVER_BLOCK="
+    server {
+        listen ${HTTPS_LISTEN};
+        set \$https_upstream ${EXPOSE_HTTPS};
+        proxy_pass \$https_upstream;
+    }"
+    fi
+
+    cat <<EOF > /etc/nginx/nginx.conf
+load_module /usr/lib/nginx/modules/ngx_stream_module.so;
+daemon off;
+worker_processes auto;
+error_log /dev/stderr notice;
+pid /tmp/nginx.pid;
+
+events {
+    worker_connections 1024;
+}
+
+stream {
+    resolver 127.0.0.11 ipv6=off valid=10s;
+    ${HTTP_SERVER_BLOCK}
+    ${HTTPS_SERVER_BLOCK}
+}
+EOF
+    nginx -c /etc/nginx/nginx.conf &
+    CHILD_PID=$!
+    trap 'kill -QUIT "$CHILD_PID" 2>/dev/null || true; wait "$CHILD_PID" 2>/dev/null || true; cleanupLink; exit 0' INT TERM
+    wait "$CHILD_PID"
 fi

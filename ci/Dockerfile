@@ -1,5 +1,5 @@
-FROM alpine:latest
-RUN apk add openssh-server bash docker-cli curl
+FROM alpine:3.24
+RUN apk add --no-cache openssh-server bash docker-cli curl openssl
 RUN ssh-keygen -A
 
 COPY gateway-sim-key.pub /root/.ssh/authorized_keys
